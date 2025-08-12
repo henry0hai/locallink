@@ -50,7 +50,13 @@ dev_files/
 config.json
 config.yaml
 config.yml
-*.env
+*.env.*
+.env.*
+.env
+
+# Keep .env.example
+!.env.example
+!.env.prod.example
 
 # Docker volumes (if using local bind mounts)
 uploads/

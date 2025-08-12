@@ -162,8 +162,8 @@ docker-compose-test:
 
 # One-click deploy
 docker-deploy: docker-build docker-compose-up
-	@echo "LocalLink deployed successfully!"
-	@echo "Access at: http://localhost:8080"
+	@echo "LocalLink deployed successfully."
+# 	@echo "Access at: http://localhost:8080"
 
 # Show help
 help:

@@ -22,8 +22,8 @@ services:
       # - locallink_storage:/app/storage
       # Optional: mount a host directory for easy access to files
       - ./uploads:/app/storage
-    networks:
-      - locallink_network
+    # networks:
+    #   - locallink_network
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/discover"]
@@ -65,9 +65,9 @@ services:
 #   locallink_peer_storage:
 #     driver: local
 
-networks:
-  locallink_network:
-    driver: bridge
-    ipam:
-      config:
-        - subnet: 172.20.0.0/16
+# networks:
+#   locallink_network:
+#     driver: bridge
+#     ipam:
+#       config:
+#         - subnet: 172.20.0.0/16
