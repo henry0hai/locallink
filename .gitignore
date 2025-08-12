@@ -54,6 +54,9 @@ config.yml
 .env.*
 .env
 
+*.tar.*
+*.gz
+
 # Keep .env.example
 !.env.example
 !.env.prod.example
