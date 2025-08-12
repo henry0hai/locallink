@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LocalLink - {{.ServiceName}}</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { background: white; border-radius: 12px; padding: 30px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header h1 { color: #333; margin-bottom: 10px; }
+        .header p { color: #666; margin-bottom: 20px; }
+        .qr-section { text-align: center; margin: 20px 0; }
+        .qr-section img { max-width: 200px; border-radius: 8px; }
+        .tabs { background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .tab-buttons { display: flex; border-bottom: 1px solid #eee; }
+        .tab-button { flex: 1; padding: 15px; background: none; border: none; cursor: pointer; font-size: 16px; }
+        .tab-button.active { background: #007AFF; color: white; }
+        .tab-content { padding: 30px; }
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; }
+        .drop-zone { border: 2px dashed #007AFF; border-radius: 12px; padding: 60px 20px; text-align: center; margin-bottom: 20px; transition: all 0.3s; }
+        .drop-zone.dragover { background: #f0f8ff; border-color: #0056b3; }
+        .drop-zone h3 { color: #007AFF; margin-bottom: 10px; }
+        .drop-zone p { color: #666; margin-bottom: 20px; }
+        .file-input { display: none; }
+        .btn { background: #007AFF; color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-size: 16px; }
+        .btn:hover { background: #0056b3; }
+        .file-list { margin-top: 20px; }
+        .file-item { background: #f9f9f9; padding: 15px; border-radius: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .file-info { flex: 1; }
+        .file-name { font-weight: 600; margin-bottom: 5px; }
+        .file-meta { font-size: 14px; color: #666; }
+        .progress-bar { width: 100%; height: 6px; background: #eee; border-radius: 3px; margin: 10px 0; overflow: hidden; }
+        .progress-fill { height: 100%; background: #007AFF; transition: width 0.3s; }
+        .peer-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 15px; }
+        .peer-item { background: #f9f9f9; padding: 20px; border-radius: 8px; text-align: center; }
+        .peer-name { font-weight: 600; margin-bottom: 5px; }
+        .peer-address { font-size: 14px; color: #666; margin-bottom: 10px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>LocalLink</h1>
+            <p id="serviceName">{{.ServiceName}} - Secure file sharing on your local network</p>
+            <div class="qr-section">
+                <p>Scan to connect from mobile:</p>
+                <img src="/qr" alt="QR Code" />
+                <p style="font-size: 14px; color: #666; margin-top: 10px;">
+                    URL: <code id="serverUrl">Loading...</code>
+                </p>
+                <button class="btn" style="margin-top: 10px;" onclick="copyUrl()">Copy URL</button>
+            </div>
+        </div>
+        
+        <div class="tabs">
+            <div class="tab-buttons">
+                <button class="tab-button active" onclick="switchTab('send')">Send Files</button>
+                <button class="tab-button" onclick="switchTab('receive')">Received Files</button>
+                <button class="tab-button" onclick="switchTab('peers')">Devices</button>
+            </div>
+            
+            <div class="tab-content">
+                <div id="send" class="tab-pane active">
+                    <div class="drop-zone" id="dropZone">
+                        <h3>Drop files here</h3>
+                        <p>or click to select files</p>
+                        <button class="btn" onclick="document.getElementById('fileInput').click()">Choose Files</button>
+                        <input type="file" id="fileInput" class="file-input" multiple>
+                    </div>
+                    <div id="uploadList" class="file-list"></div>
+                </div>
+                
+                <div id="receive" class="tab-pane">
+                    <div id="fileList" class="file-list">
+                        <p>Loading files...</p>
+                    </div>
+                </div>
+                
+                <div id="peers" class="tab-pane">
+                    <div id="peerList" class="peer-list">
+                        <p>Scanning for devices...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const authToken = '{{.AuthToken}}';
+        let socket = null;
+        let serverInfo = null;
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            loadServerInfo();
+            setupFileUpload();
+            loadFiles();
+            loadPeers();
+        });
+        
+        async function loadServerInfo() {
+            try {
+                const response = await fetch('/api/info?token=' + authToken);
+                serverInfo = await response.json();
+                
+                // Update UI with server info
+                document.getElementById('serviceName').textContent = 
+                    serverInfo.service_name + ' - Secure file sharing on your local network';
+                document.getElementById('serverUrl').textContent = serverInfo.url;
+                
+                console.log('Server Info:', serverInfo);
+            } catch (error) {
+                console.error('Failed to load server info:', error);
+                document.getElementById('serverUrl').textContent = 'Failed to load URL';
+            }
+        }
+        
+        function copyUrl() {
+            if (serverInfo && serverInfo.url) {
+                navigator.clipboard.writeText(serverInfo.url).then(() => {
+                    // Show copied feedback
+                    const btn = event.target;
+                    const originalText = btn.textContent;
+                    btn.textContent = 'Copied!';
+                    btn.style.background = '#28a745';
+                    setTimeout(() => {
+                        btn.textContent = originalText;
+                        btn.style.background = '#007AFF';
+                    }, 2000);
+                }).catch(err => {
+                    console.error('Failed to copy URL:', err);
+                    alert('URL: ' + serverInfo.url);
+                });
+            }
+        }
+        
+        function switchTab(tabName) {
+            // Update buttons
+            document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            // Update content
+            document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('active'));
+            document.getElementById(tabName).classList.add('active');
+            
+            // Load data if needed
+            if (tabName === 'receive') loadFiles();
+            if (tabName === 'peers') loadPeers();
+        }
+        
+        function setupFileUpload() {
+            const dropZone = document.getElementById('dropZone');
+            const fileInput = document.getElementById('fileInput');
+            
+            // Click to select
+            dropZone.addEventListener('click', () => fileInput.click());
+            
+            // Drag and drop
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('dragover');
+            });
+            
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('dragover');
+            });
+            
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('dragover');
+                handleFiles(e.dataTransfer.files);
+            });
+            
+            fileInput.addEventListener('change', (e) => {
+                handleFiles(e.target.files);
+            });
+        }
+        
+        function handleFiles(files) {
+            Array.from(files).forEach(file => uploadFile(file));
+        }
+        
+        async function uploadFile(file) {
+            const uploadId = generateId();
+            const uploadItem = createUploadItem(uploadId, file.name, file.size);
+            document.getElementById('uploadList').appendChild(uploadItem);
+            
+            try {
+                // Create upload
+                const createResponse = await fetch('/api/upload', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': authToken,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        id: uploadId,
+                        name: file.name,
+                        size: file.size,
+                        content_type: file.type
+                    })
+                });
+                
+                if (!createResponse.ok) throw new Error('Failed to create upload');
+                
+                // Upload file in chunks
+                await uploadFileChunks(uploadId, file, uploadItem);
+                
+            } catch (error) {
+                console.error('Upload failed:', error);
+                updateUploadItem(uploadItem, 'Upload failed: ' + error.message, 0, true);
+            }
+        }
+        
+        async function uploadFileChunks(uploadId, file, uploadItem) {
+            const chunkSize = 4 * 1024 * 1024; // 4MB chunks
+            let offset = 0;
+            
+            while (offset < file.size) {
+                const chunk = file.slice(offset, offset + chunkSize);
+                
+                const response = await fetch('/api/upload/' + uploadId, {
+                    method: 'PATCH',
+                    headers: {
+                        'Authorization': authToken,
+                        'Content-Type': 'application/octet-stream',
+                        'Upload-Offset': offset.toString()
+                    },
+                    body: chunk
+                });
+                
+                if (!response.ok) throw new Error('Chunk upload failed');
+                
+                offset += chunk.size;
+                const progress = (offset / file.size) * 100;
+                updateUploadItem(uploadItem, 'Uploading...', progress);
+            }
+            
+            updateUploadItem(uploadItem, 'Upload complete', 100);
+            setTimeout(() => loadFiles(), 1000); // Refresh file list
+        }
+        
+        function createUploadItem(id, name, size) {
+            const item = document.createElement('div');
+            item.className = 'file-item';
+            const sizeStr = formatSize(size);
+            item.innerHTML = '<div class="file-info">' +
+                '<div class="file-name">' + name + '</div>' +
+                '<div class="file-meta">' + sizeStr + ' • Preparing...</div>' +
+                '<div class="progress-bar">' +
+                '<div class="progress-fill" style="width: 0%"></div>' +
+                '</div>' +
+                '</div>';
+            return item;
+        }
+        
+        function updateUploadItem(item, status, progress, isError = false) {
+            const meta = item.querySelector('.file-meta');
+            const fill = item.querySelector('.progress-fill');
+            
+            const size = meta.textContent.split(' • ')[0];
+            meta.textContent = size + ' • ' + status;
+            if (isError) meta.style.color = '#ff3b30';
+            
+            fill.style.width = progress + '%';
+            if (isError) fill.style.background = '#ff3b30';
+        }
+        
+        async function loadFiles() {
+            try {
+                const response = await fetch('/api/files?token=' + authToken);
+                const data = await response.json();
+                
+                const fileList = document.getElementById('fileList');
+                fileList.innerHTML = '';
+                
+                if (data.files.length === 0) {
+                    fileList.innerHTML = '<p>No files received yet.</p>';
+                    return;
+                }
+                
+                data.files.forEach(file => {
+                    const item = createFileItem(file);
+                    fileList.appendChild(item);
+                });
+            } catch (error) {
+                console.error('Failed to load files:', error);
+            }
+        }
+        
+        function createFileItem(file) {
+            const item = document.createElement('div');
+            item.className = 'file-item';
+            item.innerHTML = '<div class="file-info">' +
+                '<div class="file-name">' + file.name + '</div>' +
+                '<div class="file-meta">' + formatSize(file.size) + ' • ' + formatDate(file.created_at) + '</div>' +
+                '</div>' +
+                '<div>' +
+                '<button class="btn" onclick="downloadFile(\'' + file.id + '\', \'' + file.name + '\')">Download</button>' +
+                '</div>';
+            return item;
+        }
+        
+        async function downloadFile(id, name) {
+            const url = '/api/files/' + id + '?token=' + authToken;
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = name;
+            a.click();
+        }
+        
+        async function loadPeers() {
+            try {
+                const response = await fetch('/api/peers?token=' + authToken);
+                const data = await response.json();
+                
+                const peerList = document.getElementById('peerList');
+                peerList.innerHTML = '';
+                
+                // Add current server as first device
+                if (serverInfo) {
+                    const currentDevice = {
+                        name: serverInfo.service_name + ' (This Device)',
+                        address: serverInfo.local_ip + ':' + serverInfo.port,
+                        url: serverInfo.url,
+                        isCurrent: true
+                    };
+                    const currentItem = createPeerItem(currentDevice);
+                    peerList.appendChild(currentItem);
+                }
+                
+                if (data.peers.length === 0) {
+                    if (!serverInfo) {
+                        peerList.innerHTML = '<p>No devices found on the network.</p>';
+                    }
+                    return;
+                }
+                
+                data.peers.forEach(peer => {
+                    const item = createPeerItem(peer);
+                    peerList.appendChild(item);
+                });
+            } catch (error) {
+                console.error('Failed to load peers:', error);
+            }
+        }
+        
+        function createPeerItem(peer) {
+            const item = document.createElement('div');
+            item.className = 'peer-item';
+            
+            if (peer.isCurrent) {
+                // Current device
+                item.style.background = '#e7f3ff';
+                item.style.border = '2px solid #007AFF';
+                item.innerHTML = '<div class="peer-name">' + peer.name + '</div>' +
+                    '<div class="peer-address">' + peer.address + '</div>' +
+                    '<button class="btn" style="background: #28a745;" onclick="copyUrl()">Copy URL</button>';
+            } else {
+                // Discovered peer
+                item.innerHTML = '<div class="peer-name">' + (peer.name || 'Unknown Device') + '</div>' +
+                    '<div class="peer-address">' + (peer.host || peer.address) + ':' + peer.port + '</div>' +
+                    '<button class="btn" onclick="connectToPeer(\'' + (peer.host || peer.address) + '\', ' + peer.port + ', \'' + (peer.auth_token || '') + '\')">Connect</button>';
+            }
+            
+            return item;
+        }
+        
+        function connectToPeer(host, port, token) {
+            const url = 'http://' + host + ':' + port + '?token=' + token;
+            window.open(url, '_blank');
+        }
+        
+        function formatSize(bytes) {
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            if (bytes === 0) return '0 B';
+            const i = Math.floor(Math.log(bytes) / Math.log(1024));
+            return Math.round(bytes / Math.pow(1024, i) * 100) / 100 + ' ' + sizes[i];
+        }
+        
+        function formatDate(dateString) {
+            return new Date(dateString).toLocaleDateString();
+        }
+        
+        function generateId() {
+            return Math.random().toString(36).substr(2, 9);
+        }
+    </script>
+</body>
+</html>
