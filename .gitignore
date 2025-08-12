@@ -51,3 +51,6 @@ config.json
 config.yaml
 config.yml
 *.env
+
+# Docker volumes (if using local bind mounts)
+uploads/

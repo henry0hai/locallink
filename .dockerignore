@@ -1,0 +1,49 @@
+# Build artifacts
+build/
+locallink
+locallink.exe
+*.test
+*.out
+
+# Development files
+dev_files/
+*.tmp
+*.bak
+*.log
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Documentation
+README.md
+LICENSE
+
+# Docker
+Dockerfile
+docker-compose.yaml
+.dockerignore
+
+# Makefile (not needed in container)
+Makefile
+
+# Storage and uploads (will be mounted)
+storage/
+uploads/
+temp/
